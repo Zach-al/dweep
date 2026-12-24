@@ -2,6 +2,8 @@
 
 A native, open-source macOS Dynamic Island crafted in **SwiftUI + AppKit**, **Apple `NaturalLanguage`**, and a zero-dependency **Rust static library** (`rust_core`).
 
+**[Landing Page & 60fps Video Demo →](https://zach-al.github.io/dweep/)** · **[Download v1.0.0 (.dmg) →](https://github.com/Zach-al/dweep/releases/latest)**
+
 ## Features
 
 - **Hardware-Aligned Concave Island:** Rests invisibly inside the MacBook camera notch (`185 × 32 pt`), expands compact beside-camera ears (`32 pt` height) so your left `Help` menu and status icons stay clear, and blooms beneath on hover with click-through transparency outside the island.
@@ -20,6 +22,16 @@ A native, open-source macOS Dynamic Island crafted in **SwiftUI + AppKit**, **Ap
 - macOS 14.0+ (Apple Silicon `arm64`)
 - Xcode (for `swiftc` & macOS SDK frameworks)
 - Rust & Cargo (`rustc` / `cargo`)
+
+## Install Pre-built DMG
+
+1. Download `Dweep-macOS-arm64.dmg` from [GitHub Releases](https://github.com/Zach-al/dweep/releases/latest) and drag **Dweep** to **Applications**.
+2. Since release builds are ad-hoc signed without a paid Apple Developer ID certificate yet, remove the Gatekeeper quarantine flag on first run:
+
+```zsh
+xattr -cr /Applications/Dweep.app
+open /Applications/Dweep.app
+```
 
 ## Build & Package DMG
 
