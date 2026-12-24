@@ -1,0 +1,58 @@
+#!/bin/zsh
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
+RUST_DIR="$ROOT_DIR/rust_core"
+BUILD_DIR="$ROOT_DIR/build"
+INSTALL_APP_DIR="$HOME/Applications/Dweep.app"
+STAGE_DIR="$(mktemp -d)"
+trap 'rm -rf "$STAGE_DIR"' EXIT
+APP_DIR="$STAGE_DIR/Dweep.app"
+CONTENTS_DIR="$APP_DIR/Contents"
+MACOS_DIR="$CONTENTS_DIR/MacOS"
+
+echo "[1/4] Running Rust unit tests..."
+(cd "$RUST_DIR" && cargo test)
+
+echo "[2/4] Building Rust release staticlib (libdweep_core.a)..."
+(cd "$RUST_DIR" && cargo build --release)
+
+echo "[3/4] Compiling Swift native macOS app & linking Rust core..."
+mkdir -p "$MACOS_DIR" "$BUILD_DIR" "$HOME/Applications"
+export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
+SDK_PATH="$(xcrun --sdk macosx --show-sdk-path)"
+
+xcrun swiftc \
+  -sdk "$SDK_PATH" \
+  -target arm64-apple-macosx14.0 \
+  -O \
+  -swift-version 5 \
+  -import-objc-header "$ROOT_DIR/swift_app/DweepBridging.h" \
+  "$ROOT_DIR/swift_app/Sources/"*.swift \
+  "$RUST_DIR/target/release/libdweep_core.a" \
+  -framework AppKit \
+  -framework SwiftUI \
+  -framework NaturalLanguage \
+  -framework CoreImage \
+  -framework PDFKit \
+  -framework IOKit \
+  -framework Carbon \
+  -framework CoreAudio \
+  -framework AudioToolbox \
+  -o "$MACOS_DIR/Dweep"
+
+cp "$ROOT_DIR/swift_app/Info.plist" "$CONTENTS_DIR/Info.plist"
+find "$APP_DIR" -name '._*' -delete
+xattr -cr "$APP_DIR"
+
+echo "[4/4] Ad-hoc code signing & installing to ~/Applications/Dweep.app..."
+codesign --force --deep --sign - "$APP_DIR"
+codesign --verify --deep --strict "$APP_DIR"
+
+rm -rf "$INSTALL_APP_DIR"
+ditto --noextattr --norsrc "$APP_DIR" "$INSTALL_APP_DIR"
+codesign --verify --deep --strict "$INSTALL_APP_DIR"
+
+cp "$MACOS_DIR/Dweep" "$BUILD_DIR/dweep-bin"
+
+echo "DONE: $INSTALL_APP_DIR"
