@@ -338,16 +338,9 @@ let totalFrames = Int(totalDuration * Double(fps))
         let leftMenus = ["", "Chrome", "File", "Edit", "View", "History", "Bookmarks", "Profiles", "Tab", "Window", "Help"]
         var mx: CGFloat = screenRect.minX + 20
         for (i, item) in leftMenus.enumerated() {
-            let isHelp = item == "Help"
             let wt: NSFont.Weight = i <= 1 ? .semibold : .medium
             let w = measureTextWidth(item, size: 13.5, weight: wt)
-            let highlightHelp = isHelp && t > 2.8 && t < 6.4
-            if highlightHelp {
-                fillRoundedRect(ctx, rect: CGRect(x: mx - 6, y: screenRect.minY + 6, width: w + 12, height: 26), radius: 6, color: CGColor(red: 0.25, green: 0.85, blue: 1.0, alpha: 0.16))
-            }
-            let col: NSColor = highlightHelp
-                ? NSColor(red: 0.45, green: 0.94, blue: 1.0, alpha: 1.0)
-                : NSColor.white.withAlphaComponent(i <= 1 ? 0.95 : 0.84)
+            let col = NSColor.white.withAlphaComponent(i <= 1 ? 0.95 : 0.84)
             drawText(ctx, text: item, at: CGPoint(x: mx, y: screenRect.minY + 10), size: 13.5, weight: wt, color: col)
             mx += w + 15
         }
@@ -585,7 +578,7 @@ let totalFrames = Int(totalDuration * Double(fps))
         if t < 2.6 {
             captionText = "Lives cleanly inside your MacBook notch"
         } else if t < 4.7 {
-            captionText = "Fits beside the camera — never blocks Help or browser tabs"
+            captionText = "Never gets in the way of your menu bar"
         } else if t < 6.5 {
             captionText = "Volume and brightness right beside the camera"
         } else if t < 10.9 {

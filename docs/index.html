@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dweep — Your MacBook Notch, Evolved</title>
-  <meta name="description" content="Free, open-source Dynamic Island for macOS. Sits naturally beside your camera without covering Help or Chrome tabs, controls music & calendar calls, beams files to your phone over QR, and organizes clipboard history." />
+  <title>Dweep — Your MacBook Notch, Brought to Life</title>
+  <meta name="description" content="Music, upcoming calls, quick file drops, and clipboard history — woven effortlessly into your MacBook notch." />
   <style>
     :root {
       --bg: #050507;
@@ -195,13 +195,6 @@
       align-items: center;
       gap: 13px;
       white-space: nowrap;
-    }
-    .menu-left .help-item {
-      color: var(--cyan);
-      background: rgba(72, 220, 255, 0.12);
-      padding: 1px 6px;
-      border-radius: 5px;
-      font-weight: 500;
     }
     .menu-right {
       display: flex;
@@ -478,27 +471,32 @@
       line-height: 1.55;
     }
 
-    /* Install Box */
-    .install-box {
+    /* Closing Download CTA */
+    .download-band {
+      text-align: center;
       background: rgba(255,255,255,0.035);
       border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 28px;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 24px;
+      border-radius: 22px;
+      padding: 46px 28px;
     }
-    pre {
-      background: rgba(0,0,0,0.55);
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 12px;
-      padding: 14px 16px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    .download-band h2 {
+      font-size: clamp(26px, 3.5vw, 36px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      margin-bottom: 10px;
+    }
+    .download-band p {
+      color: var(--muted);
+      font-size: 15.5px;
+      margin-bottom: 24px;
+    }
+    .small-note {
+      margin-top: 16px;
       font-size: 12.5px;
-      color: #d6f4ff;
-      overflow-x: auto;
-      margin-top: 10px;
+      color: var(--muted);
     }
+    .small-note a { color: #d5d7e0; text-decoration: none; border-bottom: 1px solid rgba(255,255,255,0.22); }
+    .small-note a:hover { color: #fff; border-bottom-color: #fff; }
     footer {
       border-top: 1px solid rgba(255,255,255,0.08);
       padding: 28px 0 42px;
@@ -527,34 +525,33 @@
       <div class="nav-links">
         <a href="#demo">Demo</a>
         <a href="#features">Features</a>
-        <a href="#install">Install</a>
         <a href="https://github.com/Zach-al/dweep" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/Zach-al/dweep/releases/tag/v1.0.0" class="nav-cta" target="_blank" rel="noopener">v1.0.0 DMG</a>
+        <a href="https://github.com/Zach-al/dweep/releases/download/v1.0.0/Dweep-macOS-arm64.dmg" class="nav-cta">Download</a>
       </div>
     </nav>
 
     <section class="hero">
-      <div class="pill-tag">Free &amp; Open Source for macOS · Private &amp; Offline</div>
-      <h1>Your MacBook notch, finally useful.</h1>
+      <div class="pill-tag">For macOS · Free &amp; Open Source</div>
+      <h1>Your MacBook notch, brought to life.</h1>
       <p class="subtitle">
-        Sits naturally around your camera without covering your <strong>Help</strong> menu or browser tabs. Hover to control playback, join your next meeting, send files to your phone in one QR scan, and search everything you copy.
+        Music, upcoming calls, quick file drops, and clipboard history — woven effortlessly into your Mac.
       </p>
 
       <div class="cta-row">
         <a href="https://github.com/Zach-al/dweep/releases/download/v1.0.0/Dweep-macOS-arm64.dmg" class="btn-primary">
-          Download v1.0.0 (.dmg)
+          Download for Mac
         </a>
         <a href="https://github.com/Zach-al/dweep" target="_blank" rel="noopener" class="btn-secondary">
-          Star on GitHub
+          View on GitHub
         </a>
       </div>
 
-      <p class="sim-hint">Interactive preview — <span>hover the MacBook notch below</span> to try Now, Drop, and Clips</p>
+      <p class="sim-hint"><span>Hover or click the notch</span> to explore Now, Drop, and Clips</p>
 
       <div class="mac-frame">
         <div class="mac-menubar">
           <div class="menu-left">
-            <strong></strong><strong>Chrome</strong><span>File</span><span>Edit</span><span>View</span><span>History</span><span>Bookmarks</span><span>Tab</span><span>Window</span><span class="help-item">Help</span>
+            <strong></strong><strong>Chrome</strong><span>File</span><span>Edit</span><span>View</span><span>History</span><span>Bookmarks</span><span>Tab</span><span>Window</span><span>Help</span>
           </div>
           <div class="menu-right">
             <span>98%</span><span>02:45</span>
@@ -642,8 +639,8 @@
 
     <section class="section" id="demo">
       <div class="section-head">
-        <h2>See Dweep in action</h2>
-        <p>Music controls, volume bars, phone file sharing, and smart clipboard — all from your notch.</p>
+        <h2>A closer look.</h2>
+        <p>Everything lives quietly right where the notch already is.</p>
       </div>
       <div class="video-shell">
         <video controls autoplay loop muted playsinline preload="metadata">
@@ -654,62 +651,52 @@
 
     <section class="section" id="features">
       <div class="section-head">
-        <h2>Designed to stay out of your way</h2>
-        <p>Lightweight, completely private, and made to feel like part of macOS.</p>
+        <h2>Built to feel invisible.</h2>
+        <p>Fast, quiet, and stays completely on your Mac.</p>
       </div>
       <div class="grid">
         <div class="card">
-          <h3>Fits Around Your Camera</h3>
-          <p>Rests inside your MacBook notch when idle and opens gently beside the camera so your Help menu and open tabs always stay visible.</p>
+          <h3>Designed for the Notch</h3>
+          <p>Rests cleanly around the camera when idle and expands smoothly only when you need it.</p>
         </div>
         <div class="card">
-          <h3>Now Playing &amp; Next Meeting</h3>
-          <p>See what is playing in YouTube, Spotify, or Music at a glance, join your upcoming calendar call in one click, or start a focus timer.</p>
+          <h3>Now Playing &amp; Calls</h3>
+          <p>Control Spotify, Music, or background video playback and join your next meeting with one click.</p>
         </div>
         <div class="card">
-          <h3>Instant Phone File Drop</h3>
-          <p>Drag any file or screenshot onto the notch and scan the QR code with your iPhone or Android over Wi-Fi — or combine multiple PDFs in one click.</p>
+          <h3>Quick File Drop</h3>
+          <p>Toss files or screenshots onto the notch to pull them onto your phone, or merge PDFs in seconds.</p>
         </div>
         <div class="card">
-          <h3>Smarter Clipboard History</h3>
-          <p>Find past links, screenshots, and colors effortlessly. Passwords and sensitive secrets stay hidden until you choose to reveal them.</p>
+          <h3>Smarter Clipboard</h3>
+          <p>Search everything you copy — links, colors, and screenshots — while sensitive passwords stay hidden.</p>
         </div>
         <div class="card">
-          <h3>Subtle Volume &amp; Swipes</h3>
-          <p>Clean volume and brightness bars appear beside the camera when you tap your keys. Swipe with two fingers to switch tabs or skip tracks.</p>
+          <h3>Effortless Controls</h3>
+          <p>Subtle volume and brightness indicators appear beside the camera, with smooth two-finger swipes.</p>
         </div>
         <div class="card">
-          <h3>Private by Default</h3>
-          <p>Automatically hides itself when you share your screen on Zoom, Teams, or FaceTime. Zero accounts, zero cloud uploads, 100% on your Mac.</p>
+          <h3>Always Private</h3>
+          <p>Automatically fades out when you share your screen on calls. No accounts, no tracking, nothing uploaded.</p>
         </div>
       </div>
     </section>
 
-    <section class="section" id="install">
-      <div class="section-head">
-        <h2>Get Dweep</h2>
-        <p>Free for MacBook Pro and MacBook Air running macOS 14 or newer.</p>
-      </div>
-      <div class="install-box">
-        <div>
-          <h3>Download App (.dmg)</h3>
-          <p style="font-size:13.5px;color:var(--muted);">Download <code>Dweep-macOS-arm64.dmg</code>, drag Dweep to Applications, and run this once in Terminal while we add full Apple notarization:</p>
-          <pre>xattr -cr /Applications/Dweep.app
-open /Applications/Dweep.app</pre>
-        </div>
-        <div>
-          <h3>For Developers (Source)</h3>
-          <p style="font-size:13.5px;color:var(--muted);">MIT open-source repository on GitHub if you want to inspect or build from source:</p>
-          <pre>git clone https://github.com/Zach-al/dweep.git
-cd dweep
-./build.sh
-open ~/Applications/Dweep.app</pre>
+    <section class="section" id="download">
+      <div class="download-band">
+        <h2>Ready for your Mac.</h2>
+        <p>Free and open source for MacBook Pro and MacBook Air.</p>
+        <a href="https://github.com/Zach-al/dweep/releases/download/v1.0.0/Dweep-macOS-arm64.dmg" class="btn-primary">
+          Download for Mac
+        </a>
+        <div class="small-note">
+          Requires macOS 14 or newer · <a href="https://github.com/Zach-al/dweep#install-pre-built-dmg" target="_blank" rel="noopener">Install help &amp; GitHub</a>
         </div>
       </div>
     </section>
 
     <footer>
-      Free &amp; Open Source for macOS · <a href="https://github.com/Zach-al/dweep">github.com/Zach-al/dweep</a> · MIT License
+      Dweep · Free &amp; Open Source · <a href="https://github.com/Zach-al/dweep" target="_blank" rel="noopener">GitHub</a>
     </footer>
   </div>
 
