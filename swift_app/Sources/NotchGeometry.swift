@@ -7,10 +7,10 @@ struct NotchMetrics: Equatable {
     let screenFrame: CGRect
 
     static let envelopeWidth: CGFloat = 492
-    static let envelopeHeight: CGFloat = 272
+    static let envelopeHeight: CGFloat = 286
     static let peekWingWidth: CGFloat = 42 // Keeps top strip tucked tight beside camera; never overlaps menu bar Help
     static let expandedBodyWidth: CGFloat = 452
-    static let expandedBodyHeight: CGFloat = 188
+    static let expandedBodyHeight: CGFloat = 200
 
     var peekTotalWidth: CGFloat {
         notchWidth + (Self.peekWingWidth * 2)

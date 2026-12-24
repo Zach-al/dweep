@@ -4,15 +4,46 @@ import AudioToolbox
 import CoreAudio
 import CoreImage
 import Darwin
+import EventKit
 import Foundation
+import IOKit
 import IOKit.ps
 import IOKit.pwr_mgt
 import PDFKit
+import ServiceManagement
 
 struct BatterySnapshot: Equatable {
     let percent: Int
     let isCharging: Bool
     let powerSource: String
+}
+
+struct PeripheralBatterySnapshot: Equatable {
+    let name: String
+    let percent: Int
+}
+
+struct UpcomingMeeting: Equatable {
+    let id: String
+    let title: String
+    let startDate: Date
+    let endDate: Date
+    let joinURL: URL?
+
+    func statusLabel(now: Date = Date()) -> String {
+        let mins = Int(round(startDate.timeIntervalSince(now) / 60.0))
+        if mins <= 0 { return "Now" }
+        if mins < 60 { return "in \(mins)m" }
+        let hrs = mins / 60
+        let rem = mins % 60
+        return rem > 0 ? "in \(hrs)h \(rem)m" : "in \(hrs)h"
+    }
+
+    var shortBadgeText: String {
+        let mins = Int(round(startDate.timeIntervalSinceNow / 60.0))
+        if mins <= 0 { return "Now" }
+        return "\(mins)m"
+    }
 }
 
 struct NowPlayingSnapshot: Equatable {
@@ -35,9 +66,67 @@ struct NowPlayingSnapshot: Equatable {
     }
 }
 
+// MARK: - CoreAudio Listener for Instant Hardware Volume HUD
+final class VolumeChangeMonitor {
+    private var devID: AudioDeviceID = kAudioObjectUnknown
+    private var listenerBlock: AudioObjectPropertyListenerBlock?
+    private let onChange: (Float, Bool) -> Void
+
+    init(onChange: @escaping (Float, Bool) -> Void) {
+        self.onChange = onChange
+        attach()
+    }
+
+    private func attach() {
+        let dev = SystemSensors.defaultOutputDeviceID()
+        guard dev != kAudioObjectUnknown else { return }
+        self.devID = dev
+
+        let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            guard let self else { return }
+            let v = SystemSensors.readVolume()
+            let m = SystemSensors.isMuted()
+            DispatchQueue.main.async {
+                self.onChange(v, m)
+            }
+        }
+        self.listenerBlock = block
+
+        var volAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectAddPropertyListenerBlock(dev, &volAddr, DispatchQueue.global(qos: .userInteractive), block)
+
+        var muteAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectAddPropertyListenerBlock(dev, &muteAddr, DispatchQueue.global(qos: .userInteractive), block)
+    }
+
+    deinit {
+        guard devID != kAudioObjectUnknown, let block = listenerBlock else { return }
+        var volAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectRemovePropertyListenerBlock(devID, &volAddr, DispatchQueue.global(qos: .userInteractive), block)
+        var muteAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        AudioObjectRemovePropertyListenerBlock(devID, &muteAddr, DispatchQueue.global(qos: .userInteractive), block)
+    }
+}
+
 enum SystemSensors {
-    // MARK: - CoreAudio Native Volume & Mute (0 ms)
-    private static func defaultOutputDevice() -> AudioDeviceID {
+    // MARK: - CoreAudio Volume & Mute
+    static func defaultOutputDeviceID() -> AudioDeviceID {
         var devID = AudioDeviceID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
         var addr = AudioObjectPropertyAddress(
@@ -50,7 +139,7 @@ enum SystemSensors {
     }
 
     static func readVolume() -> Float {
-        let dev = defaultOutputDevice()
+        let dev = defaultOutputDeviceID()
         guard dev != kAudioObjectUnknown else { return 0.5 }
         var vol: Float32 = 0.5
         var size = UInt32(MemoryLayout<Float32>.size)
@@ -64,7 +153,7 @@ enum SystemSensors {
     }
 
     static func setVolume(_ value: Float) {
-        let dev = defaultOutputDevice()
+        let dev = defaultOutputDeviceID()
         guard dev != kAudioObjectUnknown else { return }
         var clamped: Float32 = min(1.0, max(0.0, value))
         let size = UInt32(MemoryLayout<Float32>.size)
@@ -77,7 +166,7 @@ enum SystemSensors {
     }
 
     static func isMuted() -> Bool {
-        let dev = defaultOutputDevice()
+        let dev = defaultOutputDeviceID()
         guard dev != kAudioObjectUnknown else { return false }
         var muted: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
@@ -91,7 +180,7 @@ enum SystemSensors {
     }
 
     static func setMuted(_ muted: Bool) {
-        let dev = defaultOutputDevice()
+        let dev = defaultOutputDeviceID()
         guard dev != kAudioObjectUnknown else { return }
         var val: UInt32 = muted ? 1 : 0
         let size = UInt32(MemoryLayout<UInt32>.size)
@@ -103,21 +192,64 @@ enum SystemSensors {
         AudioObjectSetPropertyData(dev, &addr, 0, nil, size, &val)
     }
 
-    static func isSystemAudioActive() -> Bool {
-        let dev = defaultOutputDevice()
-        guard dev != kAudioObjectUnknown else { return false }
-        var running: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        var addr = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        AudioObjectGetPropertyData(dev, &addr, 0, nil, &size, &running)
-        return running != 0
+    // MARK: - Display Brightness (Gracefully optional on external displays)
+    private static let displayServicesHandle: UnsafeMutableRawPointer? = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW)
+    private typealias DSGetBrightnessFn = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
+    private typealias DSSetBrightnessFn = @convention(c) (CGDirectDisplayID, Float) -> Int32
+
+    static func readBrightness() -> Float? {
+        guard let h = displayServicesHandle,
+              let sym = dlsym(h, "DisplayServicesGetBrightness") else { return nil }
+        let fn = unsafeBitCast(sym, to: DSGetBrightnessFn.self)
+        var val: Float = -1
+        let rc = fn(CGMainDisplayID(), &val)
+        return (rc == 0 && val >= 0) ? min(1.0, max(0.0, val)) : nil
     }
 
-    /// Returns set of PIDs currently holding macOS "Playing audio" / video playback assertions (< 0.1ms).
+    static func setBrightness(_ value: Float) {
+        guard let h = displayServicesHandle,
+              let sym = dlsym(h, "DisplayServicesSetBrightness") else { return }
+        let fn = unsafeBitCast(sym, to: DSSetBrightnessFn.self)
+        _ = fn(CGMainDisplayID(), min(1.0, max(0.0, value)))
+    }
+
+    // MARK: - Power, Battery & Bluetooth HID Peripherals
+    static func readBattery() -> BatterySnapshot {
+        guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef],
+              let first = list.first,
+              let desc = IOPSGetPowerSourceDescription(blob, first)?.takeUnretainedValue() as? [String: Any] else {
+            return BatterySnapshot(percent: 100, isCharging: true, powerSource: "AC Power")
+        }
+        let cur = desc[kIOPSCurrentCapacityKey as String] as? Int ?? 100
+        let maxCap = max(1, desc[kIOPSMaxCapacityKey as String] as? Int ?? 100)
+        let pct = min(100, max(0, Int((Double(cur) / Double(maxCap)) * 100.0)))
+        let charging = (desc[kIOPSIsChargingKey as String] as? Bool) ?? false
+        let src = (desc[kIOPSPowerSourceStateKey as String] as? String) ?? "Battery"
+        let shortSrc = src.contains("AC") ? "Charging" : "On Battery"
+        return BatterySnapshot(percent: pct, isCharging: charging, powerSource: charging ? "Charging" : shortSrc)
+    }
+
+    static func readConnectedPeripheralBattery() -> PeripheralBatterySnapshot? {
+        var iter: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("AppleDeviceManagementHIDEventService"), &iter) == KERN_SUCCESS else {
+            return nil
+        }
+        defer { IOObjectRelease(iter) }
+        var svc = IOIteratorNext(iter)
+        while svc != 0 {
+            defer {
+                IOObjectRelease(svc)
+                svc = IOIteratorNext(iter)
+            }
+            if let num = IORegistryEntryCreateCFProperty(svc, "BatteryPercent" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber {
+                let name = (IORegistryEntryCreateCFProperty(svc, "Product" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String) ?? "Accessory"
+                return PeripheralBatterySnapshot(name: name, percent: num.intValue)
+            }
+        }
+        return nil
+    }
+
     static func activeAudioPlaybackPIDs() -> Set<pid_t> {
         var result = Set<pid_t>()
         var dictRef: Unmanaged<CFDictionary>?
@@ -137,21 +269,105 @@ enum SystemSensors {
         return result
     }
 
-    // MARK: - Power & Battery
-    static func readBattery() -> BatterySnapshot {
-        guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef],
-              let first = list.first,
-              let desc = IOPSGetPowerSourceDescription(blob, first)?.takeUnretainedValue() as? [String: Any] else {
-            return BatterySnapshot(percent: 100, isCharging: true, powerSource: "AC Power")
+    // MARK: - Launch at Login (SMAppService)
+    static func isLaunchAtLoginEnabled() -> Bool {
+        SMAppService.mainApp.status == .enabled
+    }
+
+    static func setLaunchAtLogin(_ enabled: Bool) -> Bool {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            return SMAppService.mainApp.status == .enabled
+        } catch {
+            return SMAppService.mainApp.status == .enabled
         }
-        let cur = desc[kIOPSCurrentCapacityKey as String] as? Int ?? 100
-        let maxCap = max(1, desc[kIOPSMaxCapacityKey as String] as? Int ?? 100)
-        let pct = min(100, max(0, Int((Double(cur) / Double(maxCap)) * 100.0)))
-        let charging = (desc[kIOPSIsChargingKey as String] as? Bool) ?? false
-        let src = (desc[kIOPSPowerSourceStateKey as String] as? String) ?? "Battery"
-        let shortSrc = src.contains("AC") ? "Charging" : "On Battery"
-        return BatterySnapshot(percent: pct, isCharging: charging, powerSource: charging ? "Charging" : shortSrc)
+    }
+
+    // MARK: - Apple Calendar / EventKit Upcoming Meeting
+    private static let sharedEventStore = EKEventStore()
+
+    static func isCalendarAuthorized() -> Bool {
+        EKEventStore.authorizationStatus(for: .event) == .fullAccess
+    }
+
+    static func requestCalendarAccess(completion: @escaping (Bool) -> Void) {
+        sharedEventStore.requestFullAccessToEvents { granted, _ in
+            DispatchQueue.main.async {
+                completion(granted)
+            }
+        }
+    }
+
+    static func fetchNextMeeting() -> UpcomingMeeting? {
+        guard isCalendarAuthorized() else { return nil }
+        let now = Date()
+        let startSearch = now.addingTimeInterval(-5 * 60)
+        let endSearch = now.addingTimeInterval(6 * 3600)
+        let pred = sharedEventStore.predicateForEvents(withStart: startSearch, end: endSearch, calendars: nil)
+        let events = sharedEventStore.events(matching: pred)
+            .filter { !$0.isAllDay && $0.endDate > now }
+            .sorted { $0.startDate < $1.startDate }
+
+        guard let ev = events.first else { return nil }
+        let joinURL = extractMeetingLink(from: ev)
+        return UpcomingMeeting(
+            id: ev.eventIdentifier ?? "\(ev.title ?? "evt")-\(ev.startDate.timeIntervalSince1970)",
+            title: (ev.title?.isEmpty == false ? ev.title! : "Calendar Event"),
+            startDate: ev.startDate,
+            endDate: ev.endDate,
+            joinURL: joinURL
+        )
+    }
+
+    private static func extractMeetingLink(from event: EKEvent) -> URL? {
+        if let u = event.url, isMeetingHost(u) { return u }
+        let candidates = [event.location, event.notes].compactMap { $0 }
+        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+        for text in candidates {
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            let matches = detector?.matches(in: text, options: [], range: range) ?? []
+            for m in matches {
+                if let u = m.url, isMeetingHost(u) {
+                    return u
+                }
+            }
+            if let firstURL = matches.first?.url {
+                return firstURL
+            }
+        }
+        return event.url
+    }
+
+    private static func isMeetingHost(_ url: URL) -> Bool {
+        let s = url.absoluteString.lowercased()
+        return s.contains("meet.google.") || s.contains("zoom.us") || s.contains("teams.microsoft.") || s.contains("webex.") || s.contains("facetime.apple.") || s.contains("whereby.") || s.contains("discord.gg")
+    }
+
+    // MARK: - Auto-Paste Helper (Requires optional Accessibility approval)
+    static func isAccessibilityTrusted(prompt: Bool = false) -> Bool {
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
+        return AXIsProcessTrustedWithOptions(opts)
+    }
+
+    static func pasteIntoApp(_ app: NSRunningApplication?) {
+        guard isAccessibilityTrusted(prompt: false) else { return }
+        if let app, app.bundleIdentifier != Bundle.main.bundleIdentifier {
+            app.activate()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) {
+            let src = CGEventSource(stateID: .hidSystemState)
+            // virtualKey 9 = 'v'
+            let down = CGEvent(keyboardEventSource: src, virtualKey: 9, keyDown: true)
+            let up = CGEvent(keyboardEventSource: src, virtualKey: 9, keyDown: false)
+            down?.flags = .maskCommand
+            up?.flags = .maskCommand
+            down?.post(tap: .cgSessionEventTap)
+            up?.post(tap: .cgSessionEventTap)
+        }
     }
 
     // MARK: - Networking & QR
@@ -209,7 +425,7 @@ enum SystemSensors {
         return nil
     }
 
-    // MARK: - Non-Blocking Automation Preflight (prevents 120s TCC hang)
+    // MARK: - Non-Blocking Automation Preflight
     static func checkAutomationPermission(bundleID: String, askUserIfNeeded: Bool = false) -> OSStatus {
         var desc = AEAddressDesc()
         let createErr = bundleID.withCString { ptr in
@@ -220,7 +436,7 @@ enum SystemSensors {
         return AEDeterminePermissionToAutomateTarget(&desc, typeWildCard, typeWildCard, askUserIfNeeded)
     }
 
-    // MARK: - Reliable Now Playing (Spotify, Music, Chrome/Safari/Arc/Brave/Edge YouTube)
+    // MARK: - Now Playing (Spotify, Music, Chrome/Safari/Arc/Brave/Edge YouTube)
     private static let chromiumBrowsers: [(bundleID: String, appName: String)] = [
         ("com.google.Chrome", "Google Chrome"),
         ("company.thebrowser.Browser", "Arc"),
@@ -240,25 +456,17 @@ enum SystemSensors {
 
         let audioPIDs = activeAudioPlaybackPIDs()
 
-        // 1. Native Spotify / Apple Music (preflighted so zero hang)
         let spotifySnap = fetchSpotify(runningByBundle["com.spotify.client"] != nil)
-        if let sp = spotifySnap, sp.isPlaying {
-            return sp
-        }
+        if let sp = spotifySnap, sp.isPlaying { return sp }
         let musicSnap = fetchAppleMusic(runningByBundle["com.apple.Music"] != nil)
-        if let mu = musicSnap, mu.isPlaying {
-            return mu
-        }
+        if let mu = musicSnap, mu.isPlaying { return mu }
 
-        // 2. Chromium browsers (YouTube, YouTube Music, Spotify Web, SoundCloud, Twitch, etc.)
         for (bid, appName) in chromiumBrowsers {
             guard let app = runningByBundle[bid] else { continue }
             let isAudioActive = audioPIDs.contains(app.processIdentifier)
             let perm = checkAutomationPermission(bundleID: bid, askUserIfNeeded: false)
-            if perm == noErr {
-                if let snap = fetchChromiumMediaTab(appName: appName, bundleID: bid, isPlaying: isAudioActive) {
-                    return snap
-                }
+            if perm == noErr, let snap = fetchChromiumMediaTab(appName: appName, bundleID: bid, isPlaying: isAudioActive) {
+                return snap
             }
             if isAudioActive {
                 let shortName = appName.replacingOccurrences(of: "Google ", with: "").replacingOccurrences(of: " Browser", with: "")
@@ -278,14 +486,11 @@ enum SystemSensors {
             }
         }
 
-        // 3. Safari browser
         if let safariApp = runningByBundle["com.apple.Safari"] {
             let isAudioActive = audioPIDs.contains(safariApp.processIdentifier)
             let perm = checkAutomationPermission(bundleID: "com.apple.Safari", askUserIfNeeded: false)
-            if perm == noErr {
-                if let snap = fetchSafariMediaTab(isPlaying: isAudioActive) {
-                    return snap
-                }
+            if perm == noErr, let snap = fetchSafariMediaTab(isPlaying: isAudioActive) {
+                return snap
             }
             if isAudioActive {
                 return NowPlayingSnapshot(
@@ -493,7 +698,6 @@ enum SystemSensors {
         return nil
     }
 
-    // MARK: - Playback Controls (Spotify/Music AppleScript + Hardware Media Keys)
     static func controlMedia(_ command: String, appName: String) {
         if appName == "Spotify" || appName == "Music" {
             let verb: String
@@ -506,12 +710,11 @@ enum SystemSensors {
             _ = runAppleScript("tell application \"\(appName)\" to \(verb)")
             return
         }
-        // Standard macOS media key event works for Chrome/Safari YouTube in background
         let keyCode: Int32
         switch command {
-        case "toggle": keyCode = 16 // NX_KEYTYPE_PLAY
-        case "next": keyCode = 17   // NX_KEYTYPE_NEXT
-        case "prev": keyCode = 18   // NX_KEYTYPE_PREVIOUS
+        case "toggle": keyCode = 16
+        case "next": keyCode = 17
+        case "prev": keyCode = 18
         default: return
         }
         postSystemMediaKey(keyCode)

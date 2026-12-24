@@ -23,6 +23,11 @@ enum NotchDisplayState: Equatable {
     case expanded
 }
 
+enum HardwareHUD: Equatable {
+    case volume(Float, muted: Bool)
+    case brightness(Float)
+}
+
 struct ClipItem: Identifiable, Codable, Equatable {
     let id: String
     let text: String
@@ -39,6 +44,7 @@ struct ClipItem: Identifiable, Codable, Equatable {
 final class AppState: ObservableObject {
     @Published var displayState: NotchDisplayState = .dormant
     @Published var activeTab: NotchTab = .now
+    @Published var showingSettings: Bool = false
     @Published var privacyShield: Bool = false
     @Published var autoMeetingPrivacy: String? = nil
     @Published var isPinnedOpen: Bool = false
@@ -47,12 +53,30 @@ final class AppState: ObservableObject {
     @Published var isSearchFocused: Bool = false
     @Published var metrics: NotchMetrics = NotchMetrics.measure()
 
-    // Sensors & Audio HUD
+    // User Preferences (UserDefaults)
+    @Published var expandOnHover: Bool {
+        didSet { UserDefaults.standard.set(expandOnHover, forKey: "dweep.expandOnHover") }
+    }
+    @Published var hudPopupsEnabled: Bool {
+        didSet { UserDefaults.standard.set(hudPopupsEnabled, forKey: "dweep.hudPopupsEnabled") }
+    }
+    @Published var autoPasteClips: Bool {
+        didSet { UserDefaults.standard.set(autoPasteClips, forKey: "dweep.autoPasteClips") }
+    }
+    @Published var launchAtLogin: Bool = SystemSensors.isLaunchAtLoginEnabled()
+    @Published var accessibilityTrusted: Bool = SystemSensors.isAccessibilityTrusted(prompt: false)
+
+    // Sensors, Audio, Display, Bluetooth & Calendar
     @Published var battery: BatterySnapshot = SystemSensors.readBattery()
+    @Published var peripheralBattery: PeripheralBatterySnapshot? = SystemSensors.readConnectedPeripheralBattery()
     @Published var nowPlaying: NowPlayingSnapshot? = nil
     @Published var albumArt: NSImage? = nil
     @Published var systemVolume: Float = SystemSensors.readVolume()
     @Published var isMuted: Bool = SystemSensors.isMuted()
+    @Published var systemBrightness: Float? = SystemSensors.readBrightness()
+    @Published var activeHUD: HardwareHUD? = nil
+    @Published var nextMeeting: UpcomingMeeting? = nil
+    @Published var calendarAuthorized: Bool = SystemSensors.isCalendarAuthorized()
 
     // Focus Timer
     @Published var timerTotalSeconds: Int = 25 * 60
@@ -85,10 +109,16 @@ final class AppState: ObservableObject {
     private var tabHoverWorkItem: DispatchWorkItem?
     private var feedbackWorkItem: DispatchWorkItem?
     private var copiedFlashWorkItem: DispatchWorkItem?
+    private var hudHideWorkItem: DispatchWorkItem?
     private var openedViaHover: Bool = false
     private var lastCursorInside: Bool = false
     private var isFetchingMedia: Bool = false
+    private var suppressNextVolumeHUDUntil: TimeInterval = 0
+    private var suppressNextBrightnessHUDUntil: TimeInterval = 0
     private var promptedBundles = Set<String>()
+    private var volumeMonitor: VolumeChangeMonitor?
+    private var appObserver: NSObjectProtocol?
+    private weak var previousFrontApp: NSRunningApplication?
     private let clipsStorageURL: URL
     private let clipImagesDir: URL
     private var artworkCache: [String: NSImage] = [:]
@@ -100,6 +130,11 @@ final class AppState: ObservableObject {
     var onNeedKeyFocus: (() -> Void)?
 
     init() {
+        let defs = UserDefaults.standard
+        self.expandOnHover = defs.object(forKey: "dweep.expandOnHover") as? Bool ?? true
+        self.hudPopupsEnabled = defs.object(forKey: "dweep.hudPopupsEnabled") as? Bool ?? true
+        self.autoPasteClips = defs.object(forKey: "dweep.autoPasteClips") as? Bool ?? false
+
         let support = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".dweep", isDirectory: true)
         let imgDir = support.appendingPathComponent("clip_images", isDirectory: true)
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
@@ -107,12 +142,18 @@ final class AppState: ObservableObject {
         self.clipsStorageURL = support.appendingPathComponent("clips_v1.json")
         self.clipImagesDir = imgDir
 
+        if let front = NSWorkspace.shared.frontmostApplication,
+           front.bundleIdentifier != Bundle.main.bundleIdentifier {
+            self.previousFrontApp = front
+        }
+
         loadPersistedClips()
         recomputeVisibleClips()
         ingestCurrentClipboard()
         lastPasteCount = NSPasteboard.general.changeCount
         refreshMediaAsync()
-        startEventLoops()
+        refreshCalendar()
+        startObserversAndLoops()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             guard let self, self.displayState == .dormant else { return }
@@ -130,12 +171,21 @@ final class AppState: ObservableObject {
         }
     }
 
+    var meetingBadgeUrgent: Bool {
+        guard let m = nextMeeting else { return false }
+        let secs = m.startDate.timeIntervalSinceNow
+        return secs <= 15 * 60 && m.endDate.timeIntervalSinceNow > 0
+    }
+
     var hasActiveEvent: Bool {
-        timerRunning || (nowPlaying?.isPlaying == true) || dropURLString != nil
+        timerRunning || (nowPlaying?.isPlaying == true) || dropURLString != nil || activeHUD != nil || meetingBadgeUrgent
     }
 
     var extraExpandedHeight: CGFloat {
-        (activeTab == .shelf && dropQRImage != nil) ? 18 : 0
+        var extra: CGFloat = 0
+        if activeTab == .shelf && dropQRImage != nil && !showingSettings { extra += 18 }
+        if activeTab == .now && nextMeeting != nil && !showingSettings { extra += 24 }
+        return extra
     }
 
     var activeLocalRect: CGRect {
@@ -168,12 +218,60 @@ final class AppState: ObservableObject {
         visibleClips = ranked.compactMap { byId[$0.id] }
     }
 
+    // MARK: - Preferences Actions
+    func toggleLaunchAtLogin() {
+        launchAtLogin = SystemSensors.setLaunchAtLogin(!launchAtLogin)
+    }
+
+    func toggleAutoPaste() {
+        if !autoPasteClips {
+            let trusted = SystemSensors.isAccessibilityTrusted(prompt: true)
+            accessibilityTrusted = trusted
+            autoPasteClips = true
+        } else {
+            autoPasteClips = false
+        }
+    }
+
+    func connectCalendar() {
+        NSApp.activate(ignoringOtherApps: true)
+        SystemSensors.requestCalendarAccess { [weak self] granted in
+            guard let self else { return }
+            self.calendarAuthorized = granted
+            self.refreshCalendar()
+        }
+    }
+
+    func refreshCalendar() {
+        calendarAuthorized = SystemSensors.isCalendarAuthorized()
+        guard calendarAuthorized else {
+            nextMeeting = nil
+            return
+        }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let ev = SystemSensors.fetchNextMeeting()
+            Task { @MainActor [weak self] in
+                self?.nextMeeting = ev
+                self?.onWindowLayoutNeeded?()
+            }
+        }
+    }
+
+    // MARK: - Navigation & Trackpad Gestures
     func selectTab(_ tab: NotchTab) {
+        showingSettings = false
         withAnimation(.spring(response: 0.28, dampingFraction: 0.80)) {
             activeTab = tab
         }
         if tab == .clip {
             ingestCurrentClipboard()
+        }
+        onWindowLayoutNeeded?()
+    }
+
+    func toggleSettings() {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+            showingSettings.toggle()
         }
         onWindowLayoutNeeded?()
     }
@@ -184,6 +282,7 @@ final class AppState: ObservableObject {
         metrics = NotchMetrics.measure()
         withAnimation(.spring(response: 0.36, dampingFraction: 0.80)) {
             if let tab {
+                showingSettings = false
                 activeTab = tab
                 displayState = .expanded
                 openedViaHover = false
@@ -191,6 +290,7 @@ final class AppState: ObservableObject {
                 isPinnedOpen = false
                 openedViaHover = false
                 isSearchFocused = false
+                showingSettings = false
                 displayState = hasActiveEvent ? .peek : .dormant
             } else {
                 displayState = .expanded
@@ -201,6 +301,29 @@ final class AppState: ObservableObject {
             ingestCurrentClipboard()
         }
         onWindowLayoutNeeded?()
+    }
+
+    func handleHorizontalSwipe(direction: Int) {
+        if displayState == .expanded && !showingSettings {
+            let tabs = NotchTab.allCases
+            guard let idx = tabs.firstIndex(of: activeTab) else { return }
+            let nextIdx = (idx + direction + tabs.count) % tabs.count
+            selectTab(tabs[nextIdx])
+        } else if displayState == .peek, nowPlaying != nil {
+            controlMedia(direction > 0 ? "next" : "prev")
+        }
+    }
+
+    func handleVerticalSwipe(up: Bool) {
+        if up {
+            forceCollapse()
+        } else if displayState != .expanded {
+            openedViaHover = true
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.80)) {
+                displayState = .expanded
+            }
+            onWindowLayoutNeeded?()
+        }
     }
 
     private func isCursorInActiveZone() -> Bool {
@@ -230,11 +353,11 @@ final class AppState: ObservableObject {
                 }
                 onWindowLayoutNeeded?()
             }
-            if displayState != .expanded {
+            if expandOnHover && displayState != .expanded {
                 let expand = DispatchWorkItem { [weak self] in
                     guard let self else { return }
                     self.hoverExpandWorkItem = nil
-                    guard self.isCursorInActiveZone() else { return }
+                    guard self.expandOnHover, self.isCursorInActiveZone() else { return }
                     self.openedViaHover = true
                     self.metrics = NotchMetrics.measure()
                     withAnimation(.spring(response: 0.36, dampingFraction: 0.80)) {
@@ -255,6 +378,7 @@ final class AppState: ObservableObject {
                 self.collapseWorkItem = nil
                 if self.isCursorInActiveZone() { return }
                 self.openedViaHover = false
+                self.showingSettings = false
                 withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
                     self.displayState = self.hasActiveEvent ? .peek : .dormant
                 }
@@ -267,7 +391,7 @@ final class AppState: ObservableObject {
 
     func hoverSwitchTab(_ tab: NotchTab, inside: Bool) {
         tabHoverWorkItem?.cancel()
-        guard inside, activeTab != tab else { return }
+        guard inside, (activeTab != tab || showingSettings) else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.displayState == .expanded, !self.isSearchFocused else { return }
             self.selectTab(tab)
@@ -282,6 +406,7 @@ final class AppState: ObservableObject {
         isPinnedOpen = false
         openedViaHover = false
         isSearchFocused = false
+        showingSettings = false
         withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
             displayState = hasActiveEvent ? .peek : .dormant
         }
@@ -292,6 +417,7 @@ final class AppState: ObservableObject {
         isDropTargeted = targeted
         if targeted && displayState != .expanded {
             openedViaHover = false
+            showingSettings = false
             withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
                 activeTab = .shelf
                 displayState = .expanded
@@ -305,8 +431,9 @@ final class AppState: ObservableObject {
         onPrivacyChanged?(enabled)
     }
 
-    // MARK: - Audio, Timer & Media Controls
+    // MARK: - Audio, Brightness & Media Controls + Hardware HUD Ears
     func setSystemVolume(_ value: Float) {
+        suppressNextVolumeHUDUntil = Date().timeIntervalSinceReferenceDate + 0.45
         systemVolume = min(1.0, max(0.0, value))
         if systemVolume > 0.01 && isMuted {
             isMuted = false
@@ -316,9 +443,42 @@ final class AppState: ObservableObject {
     }
 
     func toggleMute() {
+        suppressNextVolumeHUDUntil = Date().timeIntervalSinceReferenceDate + 0.45
         let next = !isMuted
         isMuted = next
         SystemSensors.setMuted(next)
+    }
+
+    func setSystemBrightness(_ value: Float) {
+        suppressNextBrightnessHUDUntil = Date().timeIntervalSinceReferenceDate + 0.45
+        let clamped = min(1.0, max(0.05, value))
+        systemBrightness = clamped
+        SystemSensors.setBrightness(clamped)
+    }
+
+    private func triggerHardwareHUD(_ hud: HardwareHUD) {
+        guard hudPopupsEnabled, displayState != .expanded else { return }
+        hudHideWorkItem?.cancel()
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.80)) {
+            activeHUD = hud
+            if displayState == .dormant {
+                displayState = .peek
+            }
+        }
+        onWindowLayoutNeeded?()
+
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.84)) {
+                self.activeHUD = nil
+                if self.displayState == .peek && !self.hasActiveEvent && !self.openedViaHover && !self.isCursorInActiveZone() {
+                    self.displayState = .dormant
+                }
+            }
+            self.onWindowLayoutNeeded?()
+        }
+        hudHideWorkItem = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4, execute: w)
     }
 
     func setSprintMinutes(_ minutes: Int) {
@@ -355,8 +515,32 @@ final class AppState: ObservableObject {
         }
     }
 
-    // MARK: - Event Loops
-    private func startEventLoops() {
+    // MARK: - Observers & Event Loops
+    private func startObserversAndLoops() {
+        appObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notif in
+            guard let app = notif.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+            Task { @MainActor [weak self] in
+                self?.previousFrontApp = app
+            }
+        }
+
+        volumeMonitor = VolumeChangeMonitor { [weak self] vol, muted in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let changed = abs(vol - self.systemVolume) > 0.015 || muted != self.isMuted
+                self.systemVolume = vol
+                self.isMuted = muted
+                if changed && Date().timeIntervalSinceReferenceDate > self.suppressNextVolumeHUDUntil {
+                    self.triggerHardwareHUD(.volume(vol, muted: muted))
+                }
+            }
+        }
+
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.tick()
@@ -375,7 +559,7 @@ final class AppState: ObservableObject {
         if inside != lastCursorInside {
             lastCursorInside = inside
             setHovering(inside)
-        } else if inside && displayState != .expanded && hoverExpandWorkItem == nil {
+        } else if inside && expandOnHover && displayState != .expanded && hoverExpandWorkItem == nil {
             setHovering(true)
         } else if !inside && displayState == .expanded && openedViaHover && !preventAutoCollapse && collapseWorkItem == nil {
             setHovering(false)
@@ -399,20 +583,35 @@ final class AppState: ObservableObject {
             ingestCurrentClipboard()
         }
 
+        // Fast external brightness hardware key diff detection
+        if let br = SystemSensors.readBrightness() {
+            if let prev = systemBrightness, abs(br - prev) > 0.015,
+               Date().timeIntervalSinceReferenceDate > suppressNextBrightnessHUDUntil {
+                systemBrightness = br
+                triggerHardwareHUD(.brightness(br))
+            } else {
+                systemBrightness = br
+            }
+        }
+
         if sensorTickCount % 2 == 0 {
             refreshMediaAsync()
         }
 
         if sensorTickCount % 6 == 0 {
             battery = SystemSensors.readBattery()
-            systemVolume = SystemSensors.readVolume()
-            isMuted = SystemSensors.isMuted()
+            peripheralBattery = SystemSensors.readConnectedPeripheralBattery()
+            accessibilityTrusted = SystemSensors.isAccessibilityTrusted(prompt: false)
 
             let meeting = SystemSensors.isMeetingOrCaptureAppActive()
             if meeting != autoMeetingPrivacy {
                 autoMeetingPrivacy = meeting
                 setPrivacy(meeting != nil)
             }
+        }
+
+        if sensorTickCount % 30 == 1 {
+            refreshCalendar()
         }
     }
 
@@ -495,7 +694,7 @@ final class AppState: ObservableObject {
         }.resume()
     }
 
-    // MARK: - Smart Clipboard Ingestion (Text, URLs, Finder Files, & Screenshots/Images)
+    // MARK: - Smart Clipboard Ingestion & Auto-Paste
     func ingestCurrentClipboard() {
         let pb = NSPasteboard.general
         var rawText: String? = pb.string(forType: .string)
@@ -531,7 +730,6 @@ final class AppState: ObservableObject {
             }
         }
 
-        // Capture copied screenshots / images when no text payload is present
         if let img = NSImage(pasteboard: pb),
            let tiff = img.tiffRepresentation,
            let rep = NSBitmapImageRep(data: tiff),
@@ -606,7 +804,15 @@ final class AppState: ObservableObject {
         }
         lastPasteCount = NSPasteboard.general.changeCount
         flashCopied(item.id)
-        showFeedback("Copied to clipboard")
+
+        if autoPasteClips && SystemSensors.isAccessibilityTrusted(prompt: false) {
+            showFeedback("Pasted ✓")
+            let target = previousFrontApp
+            forceCollapse()
+            SystemSensors.pasteIntoApp(target)
+        } else {
+            showFeedback("Copied to clipboard")
+        }
     }
 
     func openClipURL(_ item: ClipItem) {
@@ -710,6 +916,7 @@ final class AppState: ObservableObject {
         for u in urls where !existing.contains(u) {
             droppedFiles.append(u)
         }
+        showingSettings = false
         withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
             activeTab = .shelf
             displayState = .expanded

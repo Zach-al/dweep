@@ -168,6 +168,7 @@ struct NotchView: View {
     }
 
     private var bezelRimTint: Color {
+        if state.activeHUD != nil { return .white }
         if state.isDropTargeted || state.dropURLString != nil { return .cyan }
         if state.privacyShield { return .purple }
         if state.nowPlaying?.isPlaying == true { return mediaTint }
@@ -238,6 +239,7 @@ struct NotchView: View {
         .frame(width: NotchMetrics.envelopeWidth, height: NotchMetrics.envelopeHeight, alignment: .top)
         .animation(.spring(response: 0.34, dampingFraction: 0.80), value: state.displayState)
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: state.activeTab)
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: state.showingSettings)
         .animation(.spring(response: 0.28, dampingFraction: 0.80), value: state.dropQRImage != nil)
         .onChange(of: searchFocused) { _, focused in
             state.isSearchFocused = focused
@@ -276,12 +278,23 @@ struct NotchView: View {
         return .white.opacity(0.45)
     }
 
-    // MARK: - 2. Beside-Camera Ears (32pt bezel height)
+    // MARK: - 2. Beside-Camera Ears (32pt bezel height, supports Volume/Brightness HUD, Media, Timer, Meeting)
     private var cameraEarsRow: some View {
         let earInner = max(24, NotchMetrics.peekWingWidth - 8)
         return HStack(spacing: 0) {
             ZStack {
-                if let art = state.albumArt {
+                if let hud = state.activeHUD {
+                    switch hud {
+                    case .volume(let val, let muted):
+                        Image(systemName: muted || val < 0.02 ? "speaker.slash.fill" : (val < 0.45 ? "speaker.wave.1.fill" : "speaker.wave.3.fill"))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(muted ? .red : .white)
+                    case .brightness:
+                        Image(systemName: "sun.max.fill")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.yellow)
+                    }
+                } else if let art = state.albumArt {
                     Image(nsImage: art)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
@@ -301,6 +314,10 @@ struct NotchView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.cyan)
                         .symbolEffect(.pulse)
+                } else if state.meetingBadgeUrgent {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.orange)
                 } else {
                     Circle().fill(statusDotColor).frame(width: 7, height: 7)
                 }
@@ -312,13 +329,34 @@ struct NotchView: View {
                 .frame(width: metrics.notchWidth, height: metrics.collapsedHeight)
 
             ZStack {
-                if let np = state.nowPlaying, np.isPlaying {
+                if let hud = state.activeHUD {
+                    let frac: Double = {
+                        switch hud {
+                        case .volume(let v, let m): return m ? 0 : Double(v)
+                        case .brightness(let b): return Double(b)
+                        }
+                    }()
+                    let barTint: Color = {
+                        switch hud {
+                        case .volume(_, let m): return m ? .red : .white
+                        case .brightness: return .yellow
+                        }
+                    }()
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.2)).frame(width: 28, height: 4)
+                        Capsule().fill(barTint).frame(width: max(3, 28 * min(1, max(0, frac))), height: 4)
+                    }
+                } else if let np = state.nowPlaying, np.isPlaying {
                     EqualizerBarsView(isPlaying: true, tint: mediaTint, barCount: 4, height: 13)
                 } else if state.timerRunning {
                     Text(formatTime(state.timerRemaining))
                         .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.cyan)
                         .contentTransition(.numericText())
+                } else if state.meetingBadgeUrgent, let m = state.nextMeeting {
+                    Text(m.shortBadgeText)
+                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.orange)
                 } else {
                     Image(systemName: state.battery.isCharging ? "bolt.fill" : "battery.75")
                         .font(.system(size: 10))
@@ -337,7 +375,7 @@ struct NotchView: View {
             HStack(spacing: 6) {
                 HStack(spacing: 2) {
                     ForEach(NotchTab.allCases) { tab in
-                        let isSelected = state.activeTab == tab
+                        let isSelected = !state.showingSettings && state.activeTab == tab
                         Button {
                             searchFocused = false
                             state.selectTab(tab)
@@ -384,6 +422,21 @@ struct NotchView: View {
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .help("Keep open")
+
+                    Button {
+                        searchFocused = false
+                        state.toggleSettings()
+                    } label: {
+                        Image(systemName: state.showingSettings ? "gearshape.fill" : "gearshape")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(state.showingSettings ? .cyan : .white.opacity(0.55))
+                            .frame(width: 22, height: 20)
+                            .background(state.showingSettings ? Color.cyan.opacity(0.22) : Color.white.opacity(0.07))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Preferences")
 
                     Button { state.setPrivacy(!state.privacyShield) } label: {
                         Image(systemName: state.privacyShield ? "eye.slash.fill" : "eye.fill")
@@ -394,6 +447,7 @@ struct NotchView: View {
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .help("Hide from Screen Sharing")
 
                     Button {
                         searchFocused = false
@@ -412,16 +466,21 @@ struct NotchView: View {
             .padding(.top, 7)
 
             ZStack {
-                switch state.activeTab {
-                case .now:
-                    nowTab
+                if state.showingSettings {
+                    settingsView
                         .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.98)), removal: .opacity))
-                case .shelf:
-                    shelfTab
-                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.98)), removal: .opacity))
-                case .clip:
-                    clipTab
-                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.98)), removal: .opacity))
+                } else {
+                    switch state.activeTab {
+                    case .now:
+                        nowTab
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.98)), removal: .opacity))
+                    case .shelf:
+                        shelfTab
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.98)), removal: .opacity))
+                    case .clip:
+                        clipTab
+                            .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.98)), removal: .opacity))
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -429,9 +488,112 @@ struct NotchView: View {
         .padding(.bottom, 10)
     }
 
+    // MARK: - Settings View
+    private var settingsView: some View {
+        ScrollView {
+            VStack(spacing: 5.5) {
+                settingToggleRow(
+                    icon: "power",
+                    title: "Launch at Login",
+                    isOn: Binding(get: { state.launchAtLogin }, set: { _ in state.toggleLaunchAtLogin() })
+                )
+                settingToggleRow(
+                    icon: "cursorarrow.motionlines",
+                    title: "Expand Island on Hover",
+                    isOn: $state.expandOnHover
+                )
+                settingToggleRow(
+                    icon: "speaker.wave.2.fill",
+                    title: "Volume & Brightness Notch HUD",
+                    isOn: $state.hudPopupsEnabled
+                )
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.on.clipboard")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .frame(width: 16)
+                    Text("Auto-Paste Clicked Clips")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.9))
+                    Spacer()
+                    if state.autoPasteClips && !state.accessibilityTrusted {
+                        Button("Enable Access") {
+                            _ = SystemSensors.isAccessibilityTrusted(prompt: true)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(Color.orange.opacity(0.24))
+                        .foregroundStyle(.orange)
+                        .clipShape(Capsule())
+                    }
+                    Toggle("", isOn: Binding(get: { state.autoPasteClips }, set: { _ in state.toggleAutoPaste() }))
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .labelsHidden()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                HStack(spacing: 8) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .frame(width: 16)
+                    Text("Calendar Meetings")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.9))
+                    Spacer()
+                    if state.calendarAuthorized {
+                        Label("Connected", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.green)
+                    } else {
+                        Button("Connect") { state.connectCalendar() }
+                            .buttonStyle(.plain)
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3)
+                            .background(Color.white.opacity(0.14))
+                            .foregroundStyle(.white)
+                            .clipShape(Capsule())
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5.5)
+                .background(Color.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+        }
+    }
+
+    private func settingToggleRow(icon: String, title: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.white.opacity(0.72))
+                .frame(width: 16)
+            Text(title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.9))
+            Spacer()
+            Toggle("", isOn: isOn)
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Color.white.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
     // MARK: - Now Tab
     private var nowTab: some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 6.5) {
             HStack(spacing: 10) {
                 let isVideo = state.nowPlaying?.isVideo == true
                 let artW: CGFloat = (isVideo && state.albumArt != nil) ? 64 : 44
@@ -498,6 +660,40 @@ struct NotchView: View {
             .padding(9)
             .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.075)))
 
+            // Optional Upcoming Calendar Duo Strip
+            if let meeting = state.nextMeeting {
+                HStack(spacing: 7) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 10))
+                        .foregroundStyle(state.meetingBadgeUrgent ? .orange : .cyan)
+                    Text(meeting.title)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                    Text("· \(meeting.statusLabel())")
+                        .font(.system(size: 10))
+                        .foregroundStyle(state.meetingBadgeUrgent ? .orange : .white.opacity(0.55))
+                    Spacer()
+                    if let joinURL = meeting.joinURL {
+                        Button {
+                            NSWorkspace.shared.open(joinURL)
+                        } label: {
+                            Label("Join", systemImage: "video.fill")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 2.5)
+                                .background(Color.green.opacity(0.28))
+                                .foregroundStyle(.green)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.07)))
+            }
+
             HStack(spacing: 7) {
                 HStack(spacing: 6) {
                     if let np = state.nowPlaying, np.duration > 0 {
@@ -532,7 +728,6 @@ struct NotchView: View {
                 .frame(maxWidth: .infinity, maxHeight: 36)
                 .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.07)))
 
-                // Inline Timer Pill (No popup NSMenu glitches!)
                 HStack(spacing: 4) {
                     Button { state.timerRunning.toggle() } label: {
                         Image(systemName: state.timerRunning ? "pause.fill" : "timer")
@@ -567,6 +762,12 @@ struct NotchView: View {
                     Text("\(state.battery.percent)%")
                         .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
+                    if let bt = state.peripheralBattery {
+                        Text("· \(bt.percent)%")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.cyan.opacity(0.85))
+                            .help("\(bt.name): \(bt.percent)%")
+                    }
                 }
                 .padding(.horizontal, 9)
                 .frame(height: 36)
@@ -582,13 +783,11 @@ struct NotchView: View {
         return "speaker.wave.3.fill"
     }
 
-    // MARK: - Drop Tab (Non-Blocking NSOpenPanel + Drag/Drop + QR + Combine PDFs)
+    // MARK: - Drop Tab
     private var shelfTab: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Button {
-                    state.openFilePicker()
-                } label: {
+                Button { state.openFilePicker() } label: {
                     Label("Add Files", systemImage: "plus")
                         .font(.system(size: 10.5, weight: .medium))
                         .padding(.horizontal, 9)
@@ -651,7 +850,7 @@ struct NotchView: View {
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(.white.opacity(0.58))
                         }
-                        .frame(maxWidth: .infinity, minHeight: 84)
+                        .frame(maxWidth: .infinity, minHeight: 88)
                         .background(
                             RoundedRectangle(cornerRadius: 11, style: .continuous)
                                 .strokeBorder(state.isDropTargeted ? Color.cyan : Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
@@ -711,7 +910,7 @@ struct NotchView: View {
         }
     }
 
-    // MARK: - Clips Tab (Instant Sync, Typing Focus, Clean Empty States)
+    // MARK: - Clips Tab
     private var clipTab: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -722,10 +921,6 @@ struct NotchView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.white)
                         .focused($searchFocused)
-                        .onTapGesture {
-                            searchFocused = true
-                            state.onNeedKeyFocus?()
-                        }
                     if !state.clipQuery.isEmpty {
                         Button { state.clipQuery = "" } label: {
                             Image(systemName: "xmark.circle.fill").font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
@@ -774,7 +969,7 @@ struct NotchView: View {
                     Image(systemName: state.clipQuery.isEmpty ? "doc.on.clipboard" : "magnifyingglass")
                         .font(.system(size: 17))
                         .foregroundStyle(.white.opacity(0.35))
-                    Text(state.clipQuery.isEmpty ? "Copy any text, link, or file to see it here." : "No matching clipboard items.")
+                    Text(state.clipQuery.isEmpty ? "Copy any text, link, screenshot, or #color to see it here." : "No matching clipboard items.")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.white.opacity(0.55))
                 }
@@ -785,7 +980,6 @@ struct NotchView: View {
                         ForEach(state.visibleClips.prefix(20)) { item in
                             let isCopied = state.copiedClipID == item.id
                             HStack(spacing: 7) {
-                                // Clickable main area: 1-tap copies anything immediately!
                                 HStack(spacing: 7) {
                                     if let thumb = state.thumbnailForClip(item) {
                                         Image(nsImage: thumb)
@@ -826,7 +1020,7 @@ struct NotchView: View {
                                 }
 
                                 if isCopied {
-                                    Label("Copied", systemImage: "checkmark")
+                                    Label(state.autoPasteClips ? "Pasted" : "Copied", systemImage: "checkmark")
                                         .font(.system(size: 9, weight: .semibold))
                                         .padding(.horizontal, 6.5)
                                         .padding(.vertical, 2.5)

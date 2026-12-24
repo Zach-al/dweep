@@ -1,0 +1,40 @@
+name: Build & Release Dweep
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+
+      - name: Build & test Dweep + package DMG
+        run: |
+          chmod +x build.sh
+          ./build.sh --dmg
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dweep-macOS-arm64-dmg
+          path: build/Dweep-macOS-arm64.dmg
+
+      - name: Create GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" build/Dweep-macOS-arm64.dmg \
+            --title "Dweep ${GITHUB_REF_NAME}" \
+            --notes "Native macOS Dynamic Island release built cleanly from Swift + zero-dependency Rust core."

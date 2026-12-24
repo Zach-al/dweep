@@ -5,6 +5,9 @@ final class NotchHostingContainer: NSView {
     var onHoverChange: ((Bool) -> Void)?
     var onDragHoverChange: ((Bool) -> Void)?
     var onFilesDropped: (([URL]) -> Void)?
+    var onHorizontalSwipe: ((Int) -> Void)?
+    var onVerticalSwipe: ((Bool) -> Void)?
+
     var stemHitRect: CGRect = .zero
     var bodyHitRect: CGRect = .zero {
         didSet {
@@ -13,8 +16,12 @@ final class NotchHostingContainer: NSView {
             }
         }
     }
+
     private var stemTrack: NSTrackingArea?
     private var bodyTrack: NSTrackingArea?
+    private var accumX: CGFloat = 0
+    private var accumY: CGFloat = 0
+    private var lastSwipeTriggerTime: TimeInterval = 0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -23,8 +30,6 @@ final class NotchHostingContainer: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Menu bar left & right of the hardware notch NEVER receive hits from Dweep so apps'
-    /// menus (like `Help`) and status bar icons remain 100% visible and clickable.
     override func hitTest(_ point: NSPoint) -> NSView? {
         let inStem = stemHitRect.insetBy(dx: -2, dy: -4).contains(point)
         let inBody = bodyHitRect.insetBy(dx: -4, dy: -4).contains(point)
@@ -57,6 +62,41 @@ final class NotchHostingContainer: NSView {
             addTrackingArea(area)
             bodyTrack = area
         }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if event.phase == .began || event.phase == .mayBegin {
+            accumX = 0
+            accumY = 0
+        }
+        accumX += event.scrollingDeltaX
+        accumY += event.scrollingDeltaY
+
+        let now = Date().timeIntervalSinceReferenceDate
+        let absX = abs(accumX)
+        let absY = abs(accumY)
+
+        if now - lastSwipeTriggerTime > 0.28 {
+            if absX > 24 && absX > absY * 1.35 {
+                lastSwipeTriggerTime = now
+                let dir = accumX < 0 ? 1 : -1
+                accumX = 0
+                accumY = 0
+                onHorizontalSwipe?(dir)
+                return
+            }
+            // Only intercept fast upward collapse flick on bezel/peek area; preserve vertical ScrollView inside expanded lists
+            let inStem = stemHitRect.insetBy(dx: -4, dy: -12).contains(convert(event.locationInWindow, from: nil))
+            if inStem && absY > 24 && absY > absX * 1.5 {
+                lastSwipeTriggerTime = now
+                let swipeUp = accumY < 0
+                accumX = 0
+                accumY = 0
+                onVerticalSwipe?(swipeUp)
+                return
+            }
+        }
+        super.scrollWheel(with: event)
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -143,6 +183,16 @@ final class NotchWindowController {
         container.onFilesDropped = { [weak state] urls in
             Task { @MainActor in
                 state?.handleDroppedFiles(urls)
+            }
+        }
+        container.onHorizontalSwipe = { [weak state] dir in
+            Task { @MainActor in
+                state?.handleHorizontalSwipe(direction: dir)
+            }
+        }
+        container.onVerticalSwipe = { [weak state] up in
+            Task { @MainActor in
+                state?.handleVerticalSwipe(up: up)
             }
         }
 

@@ -2,12 +2,13 @@ import AppKit
 import Carbon
 
 @MainActor
-final class DweepAppDelegate: NSObject, NSApplicationDelegate {
+final class DweepAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var state: AppState!
     private var windowController: NotchWindowController!
     private var statusItem: NSStatusItem!
     private var privacyMenuItem: NSMenuItem!
-    private var hotKeyRef: EventHotKeyRef?
+    private var loginMenuItem: NSMenuItem!
+    private var hotKeyRefs: [EventHotKeyRef?] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -17,7 +18,7 @@ final class DweepAppDelegate: NSObject, NSApplicationDelegate {
         windowController.show()
 
         setupMenuBar()
-        installGlobalHotKey()
+        installGlobalHotKeys()
     }
 
     private func setupMenuBar() {
@@ -26,22 +27,43 @@ final class DweepAppDelegate: NSObject, NSApplicationDelegate {
             btn.image = NSImage(systemSymbolName: "capsule.tophalf.filled", accessibilityDescription: "Dweep")
         }
         let menu = NSMenu()
+        menu.delegate = self
         menu.addItem(withTitle: "Toggle Dweep (⌃⌥D)", action: #selector(toggleNotch), keyEquivalent: "")
+        menu.addItem(withTitle: "Open Clips (⌃⌥V)", action: #selector(openClips), keyEquivalent: "")
+        menu.addItem(withTitle: "Open Drop (⌃⌥F)", action: #selector(openDrop), keyEquivalent: "")
+        menu.addItem(.separator())
+
+        loginMenuItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLogin), keyEquivalent: "")
+        menu.addItem(loginMenuItem)
+
         privacyMenuItem = NSMenuItem(title: "Privacy Shield", action: #selector(togglePrivacy), keyEquivalent: "")
         menu.addItem(privacyMenuItem)
+
+        menu.addItem(withTitle: "Preferences…", action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Dweep", action: #selector(quitApp), keyEquivalent: "q")
         statusItem.menu = menu
     }
 
-    @objc private func toggleNotch() {
-        state.toggleExpanded()
+    func menuWillOpen(_ menu: NSMenu) {
+        loginMenuItem.state = state.launchAtLogin ? .on : .off
+        privacyMenuItem.state = state.privacyShield ? .on : .off
+    }
+
+    @objc private func toggleNotch() { state.toggleExpanded() }
+    @objc private func openClips() { state.toggleExpanded(tab: .clip) }
+    @objc private func openDrop() { state.toggleExpanded(tab: .shelf) }
+    @objc private func openSettings() {
+        state.toggleExpanded(tab: .now)
+        state.showingSettings = true
+    }
+
+    @objc private func toggleLogin() {
+        state.toggleLaunchAtLogin()
     }
 
     @objc private func togglePrivacy() {
-        let next = !state.privacyShield
-        state.setPrivacy(next)
-        privacyMenuItem.state = next ? .on : .off
+        state.setPrivacy(!state.privacyShield)
     }
 
     @objc private func quitApp() {
@@ -49,7 +71,7 @@ final class DweepAppDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
-    private func installGlobalHotKey() {
+    private func installGlobalHotKeys() {
         var eventSpec = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
             eventKind: UInt32(kEventHotKeyPressed)
@@ -57,11 +79,26 @@ final class DweepAppDelegate: NSObject, NSApplicationDelegate {
         let selfPtr = Unmanaged.passUnretained(self).toOpaque()
         InstallEventHandler(
             GetApplicationEventTarget(),
-            { _, _, userData in
-                guard let userData else { return noErr }
+            { _, event, userData in
+                guard let userData, let event else { return noErr }
+                var hkID = EventHotKeyID()
+                GetEventParameter(
+                    event,
+                    EventParamName(kEventParamDirectObject),
+                    EventParamType(typeEventHotKeyID),
+                    nil,
+                    MemoryLayout<EventHotKeyID>.size,
+                    nil,
+                    &hkID
+                )
                 let delegate = Unmanaged<DweepAppDelegate>.fromOpaque(userData).takeUnretainedValue()
                 Task { @MainActor in
-                    delegate.state.toggleExpanded()
+                    switch hkID.id {
+                    case 1: delegate.state.toggleExpanded()
+                    case 2: delegate.state.toggleExpanded(tab: .clip)
+                    case 3: delegate.state.toggleExpanded(tab: .shelf)
+                    default: break
+                    }
                 }
                 return noErr
             },
@@ -70,9 +107,19 @@ final class DweepAppDelegate: NSObject, NSApplicationDelegate {
             selfPtr,
             nil
         )
-        let hotKeyID = EventHotKeyID(signature: 0x44574550, id: 1) // 'DWEP'
-        // keyCode 2 = 'D', controlKey | optionKey
-        RegisterEventHotKey(2, UInt32(controlKey | optionKey), hotKeyID, GetApplicationEventTarget(), 0, &hotKeyRef)
+
+        let bindings: [(id: UInt32, keyCode: UInt32)] = [
+            (1, 2), // Ctrl+Opt+D
+            (2, 9), // Ctrl+Opt+V -> Clips
+            (3, 3), // Ctrl+Opt+F -> Drop
+        ]
+        let mods = UInt32(controlKey | optionKey)
+        for item in bindings {
+            var ref: EventHotKeyRef?
+            let hk = EventHotKeyID(signature: 0x44574550, id: item.id)
+            RegisterEventHotKey(item.keyCode, mods, hk, GetApplicationEventTarget(), 0, &ref)
+            hotKeyRefs.append(ref)
+        }
     }
 }
 
