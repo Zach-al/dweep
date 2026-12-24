@@ -311,8 +311,8 @@ let totalFrames = Int(totalDuration * Double(fps))
             ctx.setFillColor(c)
             ctx.fillEllipse(in: CGRect(x: appWin.minX + 18 + CGFloat(idx) * 20, y: appWin.minY + 16, width: 12, height: 12))
         }
-        fillRoundedRect(ctx, rect: CGRect(x: appWin.minX + 110, y: appWin.minY + 10, width: 220, height: 26), radius: 8, color: CGColor(red: 1, green: 1, blue: 1, alpha: 0.07))
-        drawText(ctx, text: "YouTube · Background Video", at: CGPoint(x: appWin.minX + 126, y: appWin.minY + 15), size: 12, weight: .medium, color: .white.withAlphaComponent(0.75))
+        fillRoundedRect(ctx, rect: CGRect(x: appWin.minX + 110, y: appWin.minY + 10, width: 256, height: 26), radius: 8, color: CGColor(red: 1, green: 1, blue: 1, alpha: 0.07))
+        drawText(ctx, text: "Midnight Drive — Beats | YouTube", at: CGPoint(x: appWin.minX + 124, y: appWin.minY + 15), size: 12, weight: .medium, color: .white.withAlphaComponent(0.75))
 
         let videoBox = CGRect(x: appWin.minX + 44, y: appWin.minY + 62, width: 780, height: 438)
         let vidGrad = CGGradient(colorsSpace: colorSpace, colors: [
@@ -324,8 +324,12 @@ let totalFrames = Int(totalDuration * Double(fps))
         ctx.clip()
         ctx.drawLinearGradient(vidGrad, start: videoBox.origin, end: CGPoint(x: videoBox.maxX, y: videoBox.maxY), options: [])
         ctx.restoreGState()
-        drawText(ctx, text: "Keynote Architecture Review", at: CGPoint(x: videoBox.minX + 26, y: videoBox.maxY - 64), size: 22, weight: .semibold, color: .white.withAlphaComponent(0.85))
-        drawText(ctx, text: "Playing in Chrome · Live audio detected by Dweep", at: CGPoint(x: videoBox.minX + 26, y: videoBox.maxY - 34), size: 14, weight: .regular, color: .white.withAlphaComponent(0.45))
+        fillRoundedRect(ctx, rect: CGRect(x: videoBox.midX - 28, y: videoBox.midY - 28, width: 56, height: 56), radius: 28, color: CGColor(red: 0, green: 0, blue: 0, alpha: 0.48))
+        drawSFSymbol(ctx, name: "play.fill", center: CGPoint(x: videoBox.midX + 2, y: videoBox.midY), pointSize: 20, color: .white.withAlphaComponent(0.92))
+        fillRoundedRect(ctx, rect: CGRect(x: videoBox.minX + 20, y: videoBox.maxY - 18, width: videoBox.width - 40, height: 3), radius: 1.5, color: CGColor(red: 1, green: 1, blue: 1, alpha: 0.16))
+        fillRoundedRect(ctx, rect: CGRect(x: videoBox.minX + 20, y: videoBox.maxY - 18, width: 260, height: 3), radius: 1.5, color: CGColor(red: 1.0, green: 0.25, blue: 0.30, alpha: 0.90))
+        drawText(ctx, text: "Midnight Drive — Late Night Beats", at: CGPoint(x: videoBox.minX + 2, y: videoBox.maxY + 14), size: 20, weight: .semibold, color: .white.withAlphaComponent(0.90))
+        drawText(ctx, text: "YouTube  ·  1.2M views", at: CGPoint(x: videoBox.minX + 2, y: videoBox.maxY + 42), size: 13.5, weight: .regular, color: .white.withAlphaComponent(0.45))
 
         // Top Menu Bar with accurate metrics so ALL menus including Window + Help sit cleanly left of camera!
         let menuH: CGFloat = 38
@@ -459,8 +463,8 @@ let totalFrames = Int(totalDuration * Double(fps))
                 fillRoundedRect(ctx, rect: thumb, radius: 10, color: CGColor(red: 0.92, green: 0.22, blue: 0.30, alpha: 0.92))
                 drawSFSymbol(ctx, name: "play.fill", center: CGPoint(x: thumb.midX + 1, y: thumb.midY), pointSize: 18, color: .white)
 
-                drawText(ctx, text: "Keynote Architecture Review", at: CGPoint(x: thumb.maxX + 14, y: mediaCard.minY + 16), size: 15, weight: .semibold, color: .white)
-                drawText(ctx, text: "YouTube · Google Chrome", at: CGPoint(x: thumb.maxX + 14, y: mediaCard.minY + 38), size: 12.5, weight: .regular, color: .white.withAlphaComponent(0.58))
+                drawText(ctx, text: "Midnight Drive — Beats", at: CGPoint(x: thumb.maxX + 14, y: mediaCard.minY + 16), size: 15, weight: .semibold, color: .white)
+                drawText(ctx, text: "YouTube · Chrome", at: CGPoint(x: thumb.maxX + 14, y: mediaCard.minY + 38), size: 12.5, weight: .regular, color: .white.withAlphaComponent(0.58))
 
                 drawSFSymbol(ctx, name: "backward.fill", center: CGPoint(x: mediaCard.maxX - 88, y: mediaCard.midY), pointSize: 13, color: .white.withAlphaComponent(0.9))
                 drawSFSymbol(ctx, name: "pause.circle.fill", center: CGPoint(x: mediaCard.maxX - 55, y: mediaCard.midY), pointSize: 24, color: .white)
@@ -469,7 +473,7 @@ let totalFrames = Int(totalDuration * Double(fps))
                 let calRow = CGRect(x: contentRect.minX, y: mediaCard.maxY + 8, width: contentRect.width, height: 34)
                 fillRoundedRect(ctx, rect: calRow, radius: 11, color: CGColor(red: 1, green: 1, blue: 1, alpha: 0.07))
                 drawSFSymbol(ctx, name: "calendar", center: CGPoint(x: calRow.minX + 18, y: calRow.midY), pointSize: 11.5, color: NSColor(red: 1, green: 0.65, blue: 0.16, alpha: 1))
-                drawText(ctx, text: "Founder Sync · in 8m", at: CGPoint(x: calRow.minX + 34, y: calRow.minY + 8), size: 13, weight: .medium, color: .white.withAlphaComponent(0.92))
+                drawText(ctx, text: "Design Sync · in 8m", at: CGPoint(x: calRow.minX + 34, y: calRow.minY + 8), size: 13, weight: .medium, color: .white.withAlphaComponent(0.92))
                 let joinPill = CGRect(x: calRow.maxX - 72, y: calRow.minY + 6, width: 60, height: 22)
                 fillRoundedRect(ctx, rect: joinPill, radius: 11, color: CGColor(red: 0.18, green: 0.82, blue: 0.44, alpha: 0.28))
                 drawText(ctx, text: "Join ↗", at: CGPoint(x: joinPill.midX, y: joinPill.minY + 3), size: 11.5, weight: .semibold, color: NSColor(red: 0.30, green: 0.94, blue: 0.56, alpha: 1), align: .center, maxWidth: 56)
@@ -502,7 +506,7 @@ let totalFrames = Int(totalDuration * Double(fps))
                 drawText(ctx, text: "Combine PDFs", at: CGPoint(x: btnMerge.midX, y: btnMerge.minY + 6), size: 12, weight: .medium, color: .white, align: .center, maxWidth: 112)
 
                 let listW: CGFloat = contentRect.width - 120
-                let files = ["Architecture_Spec.pdf", "Demo_Deck.pdf", "Screenshot_1420.png"]
+                let files = ["Boarding_Pass.pdf", "Q3_Invoice.pdf", "Desk_Photo.png"]
                 for (i, fn) in files.enumerated() {
                     let row = CGRect(x: contentRect.minX, y: contentRect.minY + 40 + CGFloat(i) * 42, width: listW, height: 34)
                     fillRoundedRect(ctx, rect: row, radius: 10, color: CGColor(red: 1, green: 1, blue: 1, alpha: 0.08))
@@ -527,7 +531,7 @@ let totalFrames = Int(totalDuration * Double(fps))
                 let rows: [(badge: String, badgeBg: CGColor, txt: String, action: String)] = [
                     ("IMG", CGColor(red: 0.20, green: 0.78, blue: 0.96, alpha: 0.35), "Screenshot (1512×982) · Just now", clickCopy > 0.5 ? "Copied" : "To Drop"),
                     ("#0A84FF", CGColor(red: 0.04, green: 0.52, blue: 1.0, alpha: 0.95), "#0A84FF · 1m ago", "Color"),
-                    ("Protected", CGColor(red: 0.68, green: 0.32, blue: 0.87, alpha: 0.35), "Private credential hidden · 3m ago", "Masked"),
+                    ("Protected", CGColor(red: 0.68, green: 0.32, blue: 0.87, alpha: 0.35), "Private password hidden · 3m ago", "Masked"),
                 ]
                 for (i, item) in rows.enumerated() {
                     let row = CGRect(x: contentRect.minX, y: contentRect.minY + 38 + CGFloat(i) * 44, width: contentRect.width, height: 36)
@@ -579,17 +583,17 @@ let totalFrames = Int(totalDuration * Double(fps))
 
         let captionText: String
         if t < 2.6 {
-            captionText = "Rests invisibly inside your MacBook hardware notch"
+            captionText = "Lives cleanly inside your MacBook notch"
         } else if t < 4.7 {
-            captionText = "Compact 32pt camera ears keep Help & Chrome tabs clear"
+            captionText = "Fits beside the camera — never blocks Help or browser tabs"
         } else if t < 6.5 {
-            captionText = "Instant beside-camera Volume & Brightness HUD"
+            captionText = "Volume and brightness right beside the camera"
         } else if t < 10.9 {
-            captionText = "Hover automatically opens Now Playing, Calendar & Focus"
+            captionText = "Hover to control music, meetings, and focus timers"
         } else if t < 13.1 {
-            captionText = "Swipe to Drop — Wi-Fi QR Phone Sharing & PDF Combining"
+            captionText = "Drop files to send straight to your phone — or merge PDFs"
         } else {
-            captionText = "Smart Clips — Screenshots, Hex Colors & Secret Shield"
+            captionText = "Instant clipboard history for screenshots, colors, and secrets"
         }
         drawText(ctx, text: captionText, at: CGPoint(x: 960, y: 958), size: 28, weight: .semibold, color: .white.withAlphaComponent(0.94), align: .center, maxWidth: 1400)
 
@@ -611,8 +615,8 @@ let totalFrames = Int(totalDuration * Double(fps))
         }
 
         drawText(ctx, text: "Dweep", at: CGPoint(x: 960, y: 478), size: 64, weight: .bold, color: .white, align: .center, maxWidth: 800)
-        drawText(ctx, text: "Open-Source Swift + Rust Dynamic Island for macOS", at: CGPoint(x: 960, y: 560), size: 26, weight: .medium, color: .white.withAlphaComponent(0.70), align: .center, maxWidth: 1100)
-        drawText(ctx, text: "github.com/Zach-al/dweep  ·  MIT License", at: CGPoint(x: 960, y: 616), size: 20, weight: .medium, color: NSColor(red: 0.34, green: 0.86, blue: 0.99, alpha: 0.95), align: .center, maxWidth: 900)
+        drawText(ctx, text: "Your MacBook notch, finally useful.", at: CGPoint(x: 960, y: 560), size: 28, weight: .medium, color: .white.withAlphaComponent(0.74), align: .center, maxWidth: 1100)
+        drawText(ctx, text: "Free & Open Source for macOS  ·  github.com/Zach-al/dweep", at: CGPoint(x: 960, y: 616), size: 20, weight: .medium, color: NSColor(red: 0.34, green: 0.86, blue: 0.99, alpha: 0.95), align: .center, maxWidth: 960)
 
         ctx.restoreGState()
     }

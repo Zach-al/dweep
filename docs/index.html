@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dweep — Open-Source Dynamic Island for macOS</title>
-  <meta name="description" content="Native SwiftUI + zero-dependency Rust Dynamic Island for MacBook Pro and Air. Fits cleanly beside your camera without hiding Help, plays background media & Calendar, beams files to your phone via QR, and powers semantic Clips." />
+  <title>Dweep — Your MacBook Notch, Evolved</title>
+  <meta name="description" content="Free, open-source Dynamic Island for macOS. Sits naturally beside your camera without covering Help or Chrome tabs, controls music & calendar calls, beams files to your phone over QR, and organizes clipboard history." />
   <style>
     :root {
       --bg: #050507;
@@ -534,10 +534,10 @@
     </nav>
 
     <section class="hero">
-      <div class="pill-tag">Open Source · Native SwiftUI + Rust · Zero Cloud Calls</div>
-      <h1>Your MacBook notch, actually useful.</h1>
+      <div class="pill-tag">Free &amp; Open Source for macOS · Private &amp; Offline</div>
+      <h1>Your MacBook notch, finally useful.</h1>
       <p class="subtitle">
-        Fits invisibly inside your hardware camera notch without hiding your <strong>Help</strong> menu or full-screen tabs. Hover to control playback, join upcoming meetings, beam files to your phone via Wi-Fi QR, and search semantic Clips.
+        Sits naturally around your camera without covering your <strong>Help</strong> menu or browser tabs. Hover to control playback, join your next meeting, send files to your phone in one QR scan, and search everything you copy.
       </p>
 
       <div class="cta-row">
@@ -582,13 +582,13 @@
               <div class="sim-card">
                 <div class="sim-thumb">▶</div>
                 <div class="sim-meta" style="flex:1">
-                  <h4>Keynote Architecture Review</h4>
-                  <p>YouTube · Google Chrome</p>
+                  <h4>Midnight Drive — Beats</h4>
+                  <p>YouTube · Chrome</p>
                 </div>
                 <button type="button" id="simPlayBtn" onclick="toggleSimPlay(this)" style="border:none;background:none;font-size:14px;color:#fff;letter-spacing:4px;cursor:pointer;">⏮ ⏸ ⏭</button>
               </div>
               <div class="sim-cal">
-                <span><strong style="color:#ff9f2e;">●</strong> Founder Sync · <span style="color:var(--muted)">in 8m</span></span>
+                <span><strong style="color:#ff9f2e;">●</strong> Design Sync · <span style="color:var(--muted)">in 8m</span></span>
                 <span class="join-pill">Join ↗</span>
               </div>
               <div class="sim-foot">
@@ -601,9 +601,9 @@
             <div class="sim-panel" id="panel-1">
               <div style="display:flex;gap:10px;align-items:stretch;">
                 <div style="flex:1;">
-                  <div class="clip-row"><span><span class="badge">PDF</span>Architecture_Spec.pdf</span><span style="color:var(--muted)">1.4 MB</span></div>
-                  <div class="clip-row"><span><span class="badge">PDF</span>Launch_Deck.pdf</span><span style="color:var(--muted)">3.1 MB</span></div>
-                  <div class="clip-row"><span><span class="badge" style="color:var(--cyan)">IMG</span>Screenshot_1420.png</span><span style="color:var(--cyan)">Ready</span></div>
+                  <div class="clip-row"><span><span class="badge">PDF</span>Boarding_Pass.pdf</span><span style="color:var(--muted)">1.4 MB</span></div>
+                  <div class="clip-row"><span><span class="badge">PDF</span>Q3_Invoice.pdf</span><span style="color:var(--muted)">420 KB</span></div>
+                  <div class="clip-row"><span><span class="badge" style="color:var(--cyan)">IMG</span>Desk_Photo.png</span><span style="color:var(--cyan)">Ready</span></div>
                 </div>
                 <div style="width:94px;background:rgba(255,255,255,0.09);border-radius:11px;padding:8px;text-align:center;">
                   <svg width="64" height="64" viewBox="0 0 9 9" style="background:#fff;padding:4px;border-radius:6px;">
@@ -622,11 +622,11 @@
                 <span style="color:var(--cyan);font-weight:600;">Click to Copy</span>
               </div>
               <div class="clip-row" onclick="flashRow(this)">
-                <span><span class="badge" style="background:#0A84FF;">#0A84FF</span>macOS Accent Blue</span>
+                <span><span class="badge" style="background:#0A84FF;">#0A84FF</span>Accent Blue</span>
                 <span style="color:var(--muted);">Color</span>
               </div>
               <div class="clip-row">
-                <span><span class="badge" style="background:rgba(175,82,222,0.35);">Protected</span>Private credential hidden</span>
+                <span><span class="badge" style="background:rgba(175,82,222,0.35);">Protected</span>Private password hidden</span>
                 <span style="color:var(--muted);">Masked</span>
               </div>
             </div>
@@ -642,8 +642,8 @@
 
     <section class="section" id="demo">
       <div class="section-head">
-        <h2>See Dweep in motion</h2>
-        <p>1080p @ 60fps walkthrough — beside-camera wings, hardware HUDs, swipe navigation, Wi-Fi drop & Clips.</p>
+        <h2>See Dweep in action</h2>
+        <p>Music controls, volume bars, phone file sharing, and smart clipboard — all from your notch.</p>
       </div>
       <div class="video-shell">
         <video controls autoplay loop muted playsinline preload="metadata">
@@ -654,52 +654,52 @@
 
     <section class="section" id="features">
       <div class="section-head">
-        <h2>Engineered for macOS, zero bloat</h2>
-        <p>Pure SwiftUI + AppKit front end linked statically to a zero-crate Rust engine.</p>
+        <h2>Designed to stay out of your way</h2>
+        <p>Lightweight, completely private, and made to feel like part of macOS.</p>
       </div>
       <div class="grid">
         <div class="card">
-          <h3>Menu-Bar Safe Geometry</h3>
-          <p>Stays within the exact camera cutout width at rest and compacts beside-camera wings to 32pt so your left Help menu and Chrome tabs remain unobstructed.</p>
+          <h3>Fits Around Your Camera</h3>
+          <p>Rests inside your MacBook notch when idle and opens gently beside the camera so your Help menu and open tabs always stay visible.</p>
         </div>
         <div class="card">
-          <h3>Now Playing + Calendar</h3>
-          <p>Detects background browser video & audio via IOKit assertions alongside Spotify, Music, EventKit upcoming meetings, 1-tap Join links, and Focus timers.</p>
+          <h3>Now Playing &amp; Next Meeting</h3>
+          <p>See what is playing in YouTube, Spotify, or Music at a glance, join your upcoming calendar call in one click, or start a focus timer.</p>
         </div>
         <div class="card">
-          <h3>Instant Wi-Fi Phone Drop</h3>
-          <p>Drag files or screenshots onto the notch to spin up an embedded pure-Rust LAN HTTP server with a scannable QR code — or merge multiple PDFs offline.</p>
+          <h3>Instant Phone File Drop</h3>
+          <p>Drag any file or screenshot onto the notch and scan the QR code with your iPhone or Android over Wi-Fi — or combine multiple PDFs in one click.</p>
         </div>
         <div class="card">
-          <h3>Semantic Clips + Secret Shield</h3>
-          <p>Apple NaturalLanguage 512-dim embeddings + Rust BM25 search over text, screenshots, links (tracker stripping), hex colors, and automatic API-key masking.</p>
+          <h3>Smarter Clipboard History</h3>
+          <p>Find past links, screenshots, and colors effortlessly. Passwords and sensitive secrets stay hidden until you choose to reveal them.</p>
         </div>
         <div class="card">
-          <h3>Hardware HUD & Swipes</h3>
-          <p>CoreAudio & DisplayServices change listeners flash clean beside-camera Volume & Brightness bars. Swipe two fingers on trackpad to switch tabs or skip tracks.</p>
+          <h3>Subtle Volume &amp; Swipes</h3>
+          <p>Clean volume and brightness bars appear beside the camera when you tap your keys. Swipe with two fingers to switch tabs or skip tracks.</p>
         </div>
         <div class="card">
-          <h3>Privacy-First & Open Source</h3>
-          <p>Auto-hides during Zoom, Teams, FaceTime, OBS, or Loom screen shares. Optional Auto-Paste, Launch at Login, zero cloud calls, MIT licensed.</p>
+          <h3>Private by Default</h3>
+          <p>Automatically hides itself when you share your screen on Zoom, Teams, or FaceTime. Zero accounts, zero cloud uploads, 100% on your Mac.</p>
         </div>
       </div>
     </section>
 
     <section class="section" id="install">
       <div class="section-head">
-        <h2>Install in seconds</h2>
-        <p>Apple Silicon Macs running macOS 14 Sonoma or newer.</p>
+        <h2>Get Dweep</h2>
+        <p>Free for MacBook Pro and MacBook Air running macOS 14 or newer.</p>
       </div>
       <div class="install-box">
         <div>
-          <h3>Pre-built DMG (Recommended)</h3>
-          <p style="font-size:13.5px;color:var(--muted);">Download <code>Dweep-macOS-arm64.dmg</code> from GitHub Releases and drag to Applications. Since releases are ad-hoc signed without a paid Apple Developer ID yet, clear the quarantine attribute once:</p>
+          <h3>Download App (.dmg)</h3>
+          <p style="font-size:13.5px;color:var(--muted);">Download <code>Dweep-macOS-arm64.dmg</code>, drag Dweep to Applications, and run this once in Terminal while we add full Apple notarization:</p>
           <pre>xattr -cr /Applications/Dweep.app
 open /Applications/Dweep.app</pre>
         </div>
         <div>
-          <h3>Build from Source</h3>
-          <p style="font-size:13.5px;color:var(--muted);">Requires Xcode and Rust (<code>cargo</code>). Zero external Cargo dependencies:</p>
+          <h3>For Developers (Source)</h3>
+          <p style="font-size:13.5px;color:var(--muted);">MIT open-source repository on GitHub if you want to inspect or build from source:</p>
           <pre>git clone https://github.com/Zach-al/dweep.git
 cd dweep
 ./build.sh
@@ -709,7 +709,7 @@ open ~/Applications/Dweep.app</pre>
     </section>
 
     <footer>
-      Built with Swift &amp; Rust · <a href="https://github.com/Zach-al/dweep">github.com/Zach-al/dweep</a> · MIT License
+      Free &amp; Open Source for macOS · <a href="https://github.com/Zach-al/dweep">github.com/Zach-al/dweep</a> · MIT License
     </footer>
   </div>
 
